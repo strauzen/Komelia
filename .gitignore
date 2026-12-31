@@ -16,3 +16,6 @@ build/
 /output
 /.kotlin
 /cmake/build*
+
+# brainstorm mockups
+.superpowers/

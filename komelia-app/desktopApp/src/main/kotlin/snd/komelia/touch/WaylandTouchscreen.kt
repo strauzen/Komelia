@@ -208,6 +208,9 @@ internal class WaylandTouchscreen private constructor(
 
                 TOUCH_UP -> {
                     frame += TouchEvent.Up(time = args.uint(1), finger = args.getInt(2 * ARGUMENT))
+                    // GNOME (mutter) sends no wl_touch.frame after an up: without this the lift waited
+                    // for the next touch's frame, so taps became long presses (spike finding).
+                    flush()
                 }
 
                 TOUCH_MOTION -> {

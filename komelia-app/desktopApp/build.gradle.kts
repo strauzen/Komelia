@@ -36,6 +36,7 @@ dependencies {
 
     implementation(libs.jbr.api)
     implementation(libs.filekit.core)
+    implementation("net.java.dev.jna:jna:5.19.1") // spike: Wayland touch
 }
 
 compose.desktop {
@@ -56,6 +57,13 @@ compose.desktop {
         )
         // system onnxruntime-cpu package
         jvmArgs += listOf("-Dort.search.path=/usr/lib", "-Dort.execution.provider=CPU")
+        // spike: Wayland touch reflects into JBR's WLToolkit
+        jvmArgs += listOf(
+            "--add-opens=java.desktop/sun.awt.wl=ALL-UNNAMED",
+            "--add-opens=java.desktop/sun.awt.X11=ALL-UNNAMED",
+            "--add-exports=java.desktop/sun.awt=ALL-UNNAMED",
+            "--enable-native-access=ALL-UNNAMED",
+        )
 
         nativeDistributions {
             targetFormats(TargetFormat.Msi, TargetFormat.Deb)

@@ -67,6 +67,8 @@ import snd.komelia.ui.log.LogbackFlowAppender
 import snd.komelia.ui.platform.PlatformType
 import snd.komelia.ui.platform.WindowSizeClass
 import snd.komelia.ui.platform.canIntegrateWithSystemBar
+import snd.komelia.touch.WaylandDisplay
+import snd.komelia.touch.WaylandTouch
 import snd.komelia.ui.windowBorder
 import java.awt.Dimension
 import java.awt.event.WindowEvent
@@ -86,6 +88,8 @@ private val keyEvents = MutableSharedFlow<KeyEvent>(extraBufferCapacity = Int.MA
 @OptIn(ExperimentalComposeUiApi::class)
 fun main() {
     configureLogging()
+    // spike: must run before anything initialises AWT
+    WaylandDisplay.configure()
     FileKit.init(appId = "komelia")
 
     if (DesktopPlatform.Current == Linux) {
@@ -194,6 +198,7 @@ private fun ApplicationScope.MainAppContent(
         LaunchedEffect(Unit) {
             window.minimumSize = Dimension(800, 540)
             appWindow.value = window
+            WaylandTouch.installIfNeeded(window)
             keyEvents.collect {
                 if (it.key == Key.F11 && it.type == KeyUp) {
                     if (windowState.placement == Fullscreen) {

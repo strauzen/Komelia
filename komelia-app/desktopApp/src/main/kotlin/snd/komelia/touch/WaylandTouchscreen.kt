@@ -186,6 +186,12 @@ internal class WaylandTouchscreen private constructor(
             opcode: Int,
             args: Pointer,
         ) {
+            // spike: compositor event time vs this thread's receipt, both CLOCK_MONOTONIC ms (mutter's clock)
+            if (opcode == TOUCH_DOWN || opcode == TOUCH_UP) {
+                val sent = args.uint(1)
+                val now = (System.nanoTime() / 1_000_000) and 0xffffffffL
+                logger.info { "wl_touch ${if (opcode == TOUCH_DOWN) "down" else "up"} sent=$sent receivedAfter=${now - sent}ms" }
+            }
             when (opcode) {
                 TOUCH_DOWN -> {
                     frame +=

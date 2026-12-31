@@ -19,3 +19,9 @@ build/
 
 # brainstorm mockups
 .superpowers/
+
+# native and epub reader build outputs
+/cmake-build/
+/komelia-infra/jni/src/jvmMain/resources/*.so
+/komelia-ui/src/commonMain/composeResources/files/komga.html
+/komelia-ui/src/commonMain/composeResources/files/ttsu.html

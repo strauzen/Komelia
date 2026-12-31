@@ -74,9 +74,10 @@ object WaylandDisplay {
         System.setProperty("awt.toolkit.name", "WLToolkit")
         System.setProperty("awt.app.id", "Komelia")
         if (System.getProperty("sun.awt.wl.Shadow") == null) System.setProperty("sun.awt.wl.Shadow", "false")
-        // Skiko's OpenGL path needs an X11 display; skip the failed attempt and its stack trace.
+        // Skiko's Swing OpenGL path renders offscreen through GLX, so it needs XWayland's X11 display;
+        // software drawing at full resolution was too slow on the Surface (spike finding).
         if (System.getProperty("skiko.renderApi") == null && System.getenv("SKIKO_RENDER_API") == null) {
-            System.setProperty("skiko.renderApi", "SOFTWARE")
+            System.setProperty("skiko.renderApi", if (System.getenv("DISPLAY").isNullOrBlank()) "SOFTWARE" else "OPENGL")
         }
         logger.info {
             "Wayland: set awt.toolkit.name=WLToolkit awt.app.id=Komelia sun.awt.wl.Shadow=${System.getProperty("sun.awt.wl.Shadow")} " +

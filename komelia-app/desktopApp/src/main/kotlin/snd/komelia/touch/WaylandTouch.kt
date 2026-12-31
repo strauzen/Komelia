@@ -154,7 +154,10 @@ internal class TouchRouter(
 
             is TouchEvent.Up -> {
                 val lifted = held.remove(event.finger) ?: return
+                val previous = lifted.finger.time
                 lifted.finger.time = event.time + clockOffset
+                // spike: a lift that sits in the queue until the next touch turns a tap into a long press
+                logger.info { "Touch up finger=${event.finger} sinceLastEvent=${lifted.finger.time - previous}ms arrivedLate=${System.currentTimeMillis() - lifted.finger.time}ms" }
                 lifted.target.release(lifted.finger)
             }
 

@@ -100,8 +100,26 @@ internal class WaylandTouchscreen private constructor(
         wayland.wl_proxy_wrapper_destroy(wrapper)
         wayland.wl_proxy_add_dispatcher(registry, registryEvents, null, null)
         logger.info { "Private queue and wl_registry created; dispatching" }
-        while (wayland.wl_display_dispatch_queue(display, queue) >= 0) {
-            // Each turn waits for events and hands them to the dispatchers.
+        // Not wl_display_dispatch_queue: on the Surface the runtime's reader often read our events off the
+        // socket while this thread slept in poll, so a finger lift sat in our queue until the next touch
+        // (spike: 1-6 s late, turning taps into long presses). Poll with a timeout and dispatch what the
+        // runtime read for us meanwhile.
+        val fd = wayland.wl_display_get_fd(display)
+        val pollFd = com.sun.jna.Memory(8)
+        while (true) {
+            while (wayland.wl_display_prepare_read_queue(display, queue) != 0) {
+                if (wayland.wl_display_dispatch_queue_pending(display, queue) < 0) break
+            }
+            wayland.wl_display_flush(display)
+            pollFd.setInt(0, fd)
+            pollFd.setShort(4, POLLIN)
+            pollFd.setShort(6, 0)
+            if (libc.poll(pollFd, 1, POLL_TIMEOUT_MS) > 0) {
+                if (wayland.wl_display_read_events(display) < 0) break
+            } else {
+                wayland.wl_display_cancel_read(display)
+            }
+            if (wayland.wl_display_dispatch_queue_pending(display, queue) < 0) break
         }
         // The compositor is gone, or dropped the app: the runtime finds out the same way and says so.
         logger.info { "The connection closed" }
@@ -286,6 +304,9 @@ internal class WaylandTouchscreen private constructor(
         private const val SEAT_VERSION = 5
         private const val SEAT_RELEASE_SINCE = 5
         private const val TOUCH_RELEASE_SINCE = 3
+        private const val POLLIN: Short = 1
+        private const val POLL_TIMEOUT_MS = 8
+        private val libc: Libc = com.sun.jna.Native.load("c", Libc::class.java)
     }
 }
 
@@ -309,6 +330,24 @@ internal interface WaylandClient : Library {
         display: Pointer,
         queue: Pointer,
     ): Int
+
+    fun wl_display_dispatch_queue_pending(
+        display: Pointer,
+        queue: Pointer,
+    ): Int
+
+    fun wl_display_prepare_read_queue(
+        display: Pointer,
+        queue: Pointer,
+    ): Int
+
+    fun wl_display_read_events(display: Pointer): Int
+
+    fun wl_display_cancel_read(display: Pointer)
+
+    fun wl_display_flush(display: Pointer): Int
+
+    fun wl_display_get_fd(display: Pointer): Int
 
     fun wl_proxy_create_wrapper(proxy: Pointer): Pointer?
 
@@ -348,4 +387,10 @@ internal interface WaylandClient : Library {
     ): Int
 
     fun wl_proxy_destroy(proxy: Pointer)
+}
+
+/** libc's poll, on one `struct pollfd { int fd; short events; short revents; }`. */
+@Suppress("FunctionName")
+internal interface Libc : Library {
+    fun poll(fds: Pointer, nfds: Long, timeout: Int): Int
 }

@@ -15,7 +15,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.awt.ComposeWindow
+import javax.swing.JFrame
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerButton
@@ -35,7 +35,7 @@ import java.awt.event.WindowEvent
 @Composable
 internal fun TitleBarOnLinux(
     modifier: Modifier = Modifier,
-    window: ComposeWindow,
+    window: JFrame,
     windowState: AwtWindowState,
     content: @Composable TitleBarScope.() -> Unit,
 ) {
@@ -52,7 +52,7 @@ internal fun TitleBarOnLinux(
                     if (System.currentTimeMillis() - lastPress in
                         viewConfig.doubleTapMinTimeMillis..viewConfig.doubleTapTimeoutMillis
                     ) {
-                        if (window.placement == WindowPlacement.Maximized) {
+                        if (window.extendedState and Frame.MAXIMIZED_BOTH == Frame.MAXIMIZED_BOTH) {
                             window.extendedState = Frame.NORMAL
                         } else {
                             window.extendedState = Frame.MAXIMIZED_BOTH

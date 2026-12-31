@@ -261,6 +261,7 @@ internal object ComposeScenes {
         while (c != null && c !is ComposePanel && c.javaClass.name != WINDOW_PANEL) c = c.parent
         val panel: JComponent? =
             (c as? JComponent) ?: (window as? ComposeWindow)?.let { step(it, "composePanel") as? JComponent }
+                ?: firstComposePanel(window)
         if (panel == null) {
             once("no Compose host under the touch (under=${under?.javaClass?.name}, window=${window.javaClass.name})")
             return null
@@ -273,6 +274,10 @@ internal object ComposeScenes {
         }
         return FoundScene(panel, scene, onError)
     }
+
+    /** The Wayland main window is a plain JFrame holding a [ComposePanel]. */
+    private fun firstComposePanel(c: Component): ComposePanel? =
+        c as? ComposePanel ?: (c as? java.awt.Container)?.components?.firstNotNullOfOrNull { firstComposePanel(it) }
 
     fun of(panel: JComponent): ComposeScene? {
         val container = step(panel, "_composeContainer") ?: return null

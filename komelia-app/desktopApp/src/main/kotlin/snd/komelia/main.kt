@@ -14,7 +14,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.awt.ComposeWindow
+import androidx.compose.ui.awt.ComposePanel
+import androidx.compose.ui.awt.RenderSettings
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
@@ -71,6 +74,15 @@ import snd.komelia.touch.WaylandDisplay
 import snd.komelia.touch.WaylandTouch
 import snd.komelia.ui.windowBorder
 import java.awt.Dimension
+import java.awt.Frame
+import java.awt.event.ComponentAdapter
+import java.awt.event.ComponentEvent
+import java.awt.event.WindowAdapter
+import java.util.concurrent.CountDownLatch
+import javax.imageio.ImageIO
+import javax.swing.JFrame
+import javax.swing.SwingUtilities
+import javax.swing.WindowConstants
 import java.awt.event.WindowEvent
 import java.nio.file.Path
 import kotlin.system.exitProcess
@@ -78,7 +90,7 @@ import kotlin.system.exitProcess
 
 private val logger = KotlinLogging.logger {}
 private var shouldRestart = true
-private val appWindow = MutableStateFlow<ComposeWindow?>(null)
+private val appWindow = MutableStateFlow<JFrame?>(null)
 private val windowState = AwtWindowState(appWindow.filterNotNull())
 
 private val initScope = CoroutineScope(Dispatchers.Default + SupervisorJob())
@@ -122,6 +134,16 @@ fun main() {
     }
 
     while (shouldRestart) {
+        // KOMELIA_SWING_WINDOW=1 forces the Swing window on X11 too, to test it without Wayland
+        if (WaylandDisplay.isActive || System.getenv("KOMELIA_SWING_WINDOW") == "1") {
+            waylandMainWindow(dependencies, initError, lastError)
+            val error = lastError.value
+            if (error != null) {
+                lastError.value = null
+                waylandErrorWindow(error)
+            }
+            continue
+        }
         application(exitProcessOnExit = false) {
             LaunchedEffect(Unit) {
                 initError.filterNotNull().collect {
@@ -195,52 +217,7 @@ private fun ApplicationScope.MainAppContent(
             false
         }
     ) {
-        LaunchedEffect(Unit) {
-            window.minimumSize = Dimension(800, 540)
-            appWindow.value = window
-            WaylandTouch.installIfNeeded(window)
-            keyEvents.collect {
-                if (it.key == Key.F11 && it.type == KeyUp) {
-                    if (windowState.placement == Fullscreen) {
-                        windowState.setFullscreen(false)
-                    } else {
-                        windowState.setFullscreen(true)
-                    }
-                } else if (it.key == Key.F12 && it.type == KeyUp) {
-                    showLogWindow = !showLogWindow
-                }
-            }
-        }
-
-        val verticalInsets = remember { window.insets.left + window.insets.right }
-        val horizontalInsets = remember { window.insets.top + window.insets.bottom }
-        val widthClass = WindowSizeClass.fromDp(windowState.size.width - verticalInsets.dp)
-        val heightClass = WindowSizeClass.fromDp(windowState.size.height - horizontalInsets.dp)
-
-        CompositionLocalProvider(
-            LocalWindow provides window,
-            LocalAwtWindowState provides windowState
-        ) {
-            val borderModifier = derivedStateOf {
-                if (undecorated && windowState.placement == Floating)
-                    Modifier
-                        //Loses transparency on secondary monitor. See https://bugs.openjdk.org/browse/JDK-8304900
-                        // fixed in jdk22
-//                        .clip(RoundedCornerShape(5.dp))
-                        .border(1.dp, windowBorder.value)
-                else Modifier
-            }
-
-            Box(borderModifier.value) {
-                MainView(
-                    dependencies = dependencies,
-                    windowWidth = widthClass,
-                    windowHeight = heightClass,
-                    platformType = PlatformType.DESKTOP,
-                    keyEvents = keyEvents
-                )
-            }
-        }
+        MainWindowBody(window, windowState, undecorated, dependencies, onToggleLog = { showLogWindow = !showLogWindow })
     }
 
     if (showLogWindow) {
@@ -269,6 +246,187 @@ private fun ApplicationScope.MainAppContent(
             )
         }
     }
+}
+
+@Composable
+private fun MainWindowBody(
+    window: JFrame,
+    windowState: AwtWindowState,
+    undecorated: Boolean,
+    dependencies: DependencyContainer?,
+    onToggleLog: () -> Unit,
+) {
+    LaunchedEffect(Unit) {
+        window.minimumSize = Dimension(800, 540)
+        appWindow.value = window
+        WaylandTouch.installIfNeeded(window)
+        keyEvents.collect {
+            if (it.key == Key.F11 && it.type == KeyUp) {
+                windowState.setFullscreen(windowState.placement != Fullscreen)
+            } else if (it.key == Key.F12 && it.type == KeyUp) {
+                onToggleLog()
+            }
+        }
+    }
+
+    val verticalInsets = remember { window.insets.left + window.insets.right }
+    val horizontalInsets = remember { window.insets.top + window.insets.bottom }
+    val widthClass = WindowSizeClass.fromDp(windowState.size.width - verticalInsets.dp)
+    val heightClass = WindowSizeClass.fromDp(windowState.size.height - horizontalInsets.dp)
+
+    CompositionLocalProvider(
+        LocalWindow provides window,
+        LocalAwtWindowState provides windowState
+    ) {
+        val borderModifier = derivedStateOf {
+            if (undecorated && windowState.placement == Floating)
+                Modifier
+                    //Loses transparency on secondary monitor. See https://bugs.openjdk.org/browse/JDK-8304900
+                    // fixed in jdk22
+//                        .clip(RoundedCornerShape(5.dp))
+                    .border(1.dp, windowBorder.value)
+            else Modifier
+        }
+
+        Box(borderModifier.value) {
+            MainView(
+                dependencies = dependencies,
+                windowWidth = widthClass,
+                windowHeight = heightClass,
+                platformType = PlatformType.DESKTOP,
+                keyEvents = keyEvents
+            )
+        }
+    }
+}
+
+/**
+ * Spike: under WLToolkit a ComposeWindow can't draw (its surface needs JAWT, which is X11-only), so the
+ * Wayland path hosts Compose in a plain JFrame through a ComposePanel that paints with Swing graphics,
+ * as Amethyst does. Blocks until the window closes. Nothing syncs [AwtWindowState] for us here, so
+ * size and placement are mirrored by hand.
+ */
+@OptIn(ExperimentalComposeUiApi::class)
+private fun runSwingWindow(
+    title: String,
+    undecorated: Boolean,
+    windowState: AwtWindowState?,
+    onClosing: () -> Unit,
+    onError: (Throwable) -> Unit,
+    content: @Composable (frame: JFrame, close: () -> Unit) -> Unit,
+) {
+    val closed = CountDownLatch(1)
+    SwingUtilities.invokeAndWait {
+        val frame = JFrame(title)
+        val close = {
+            frame.dispose()
+            closed.countDown()
+        }
+        frame.isUndecorated = undecorated
+        frame.defaultCloseOperation = WindowConstants.DO_NOTHING_ON_CLOSE
+        frame.iconImage = useResource("ic_launcher.png") { ImageIO.read(it) }
+        frame.addWindowListener(object : WindowAdapter() {
+            override fun windowClosing(e: WindowEvent) {
+                onClosing()
+                close()
+            }
+        })
+
+        val panel = ComposePanel(renderSettings = RenderSettings.SwingGraphics())
+        panel.exceptionHandler = WindowExceptionHandler {
+            logger.error(it) { it.message }
+            onError(it)
+            close()
+        }
+        panel.setContent { content(frame, close) }
+        frame.contentPane.add(panel)
+
+        val size = windowState?.size ?: DpSize(1280.dp, 720.dp)
+        frame.setSize(size.width.value.toInt(), size.height.value.toInt())
+        frame.setLocationRelativeTo(null)
+        if (windowState != null) {
+            frame.addComponentListener(object : ComponentAdapter() {
+                override fun componentResized(e: ComponentEvent) {
+                    windowState.size = DpSize(frame.width.dp, frame.height.dp)
+                }
+            })
+            frame.addWindowStateListener {
+                if (windowState.placement != Fullscreen) {
+                    windowState.placement =
+                        if (frame.extendedState and Frame.MAXIMIZED_BOTH == Frame.MAXIMIZED_BOTH) Maximized
+                        else Floating
+                }
+            }
+            if (windowState.placement == Maximized) frame.extendedState = Frame.MAXIMIZED_BOTH
+        }
+        frame.isVisible = true
+    }
+    closed.await()
+}
+
+private fun waylandMainWindow(
+    dependencies: MutableStateFlow<DependencyContainer?>,
+    initError: MutableStateFlow<Throwable?>,
+    lastError: MutableStateFlow<Throwable?>,
+) {
+    val undecorated = canIntegrateWithSystemBar()
+    runSwingWindow(
+        title = "Komelia",
+        undecorated = undecorated,
+        windowState = windowState,
+        onClosing = { shouldRestart = false },
+        onError = { lastError.value = it },
+    ) { frame, close ->
+        LaunchedEffect(Unit) {
+            initError.filterNotNull().collect {
+                lastError.value = it
+                initError.value = null
+                close()
+            }
+        }
+        // F11 and the title bar change placement through windowState; apply it to the frame.
+        LaunchedEffect(Unit) {
+            snapshotFlow { windowState.placement }.collect {
+                val device = frame.graphicsConfiguration.device
+                when (it) {
+                    Fullscreen -> device.fullScreenWindow = frame
+                    Maximized -> frame.extendedState = Frame.MAXIMIZED_BOTH
+                    Floating -> {
+                        if (device.fullScreenWindow == frame) device.fullScreenWindow = null
+                        frame.extendedState = Frame.NORMAL
+                    }
+                }
+            }
+        }
+        Box(Modifier.onPreviewKeyEvent { keyEvents.tryEmit(it); false }) {
+            MainWindowBody(
+                window = frame,
+                windowState = windowState,
+                undecorated = undecorated,
+                dependencies = dependencies.collectAsState().value,
+                // shortcut: no log window in Wayland mode, add one if the spike goes ahead
+                onToggleLog = { logger.info { "Log window not available in Wayland mode" } },
+            )
+        }
+    }
+}
+
+private fun waylandErrorWindow(error: Throwable) {
+    var restart = false
+    runSwingWindow(
+        title = "Komelia Error",
+        undecorated = false,
+        windowState = null,
+        onClosing = {},
+        onError = {},
+    ) { _, close ->
+        ErrorView(
+            exception = error,
+            onRestart = { restart = true; close() },
+            onExit = { close() }
+        )
+    }
+    shouldRestart = restart
 }
 
 private fun errorApp(

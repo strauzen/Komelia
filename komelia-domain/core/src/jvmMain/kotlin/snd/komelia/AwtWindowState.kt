@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.awt.ComposeWindow
+import javax.swing.JFrame
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.WindowPlacement
@@ -30,7 +31,7 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 
 
-class AwtWindowState(private val composeWindow: Flow<ComposeWindow>) : AppWindowState, WindowState {
+class AwtWindowState(private val composeWindow: Flow<JFrame>) : AppWindowState, WindowState {
     private val coroutineScope = CoroutineScope(Dispatchers.Default + SupervisorJob())
 
     override var placement by mutableStateOf(Floating)
@@ -84,14 +85,14 @@ private class DefaultFullscreenStrategy(
 }
 
 private class WindowsFullscreenStrategy(
-    window: ComposeWindow,
+    window: JFrame,
     private val onPlacementChange: (WindowPlacement) -> Unit,
 ) : FullscreenStrategy {
 
     @Volatile
     private var styleBeforeFullscreen = Pointer.NULL
     private val undecoratedStyle = Pointer.createConstant(0x970B0000)
-    private val hwnd = WinDef.HWND(Pointer(window.windowHandle))
+    private val hwnd = WinDef.HWND(Pointer((window as ComposeWindow).windowHandle))
 
     override fun setFullscreen(enabled: Boolean) {
         if (enabled) {

@@ -40,3 +40,10 @@ kotlin {
         }
     }
 }
+
+tasks.named<Test>("jvmTest") {
+    systemProperty("ort.search.path", "/usr/lib")
+    systemProperty("ort.execution.provider", "CPU")
+    providers.gradleProperty("komelia.bench.pages").orNull?.let { systemProperty("komelia.bench.pages", it) }
+    testLogging.showStandardStreams = true
+}

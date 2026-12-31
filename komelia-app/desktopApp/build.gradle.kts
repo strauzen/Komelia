@@ -41,6 +41,11 @@ dependencies {
 compose.desktop {
     application {
         mainClass = "snd.komelia.MainKt"
+        // runtime only; bytecode stays JVM_17
+        javaHome = javaToolchains.launcherFor {
+            languageVersion.set(JavaLanguageVersion.of(25))
+            vendor.set(JvmVendorSpec.JETBRAINS)
+        }.get().metadata.installationPath.asFile.absolutePath
 
         jvmArgs += listOf(
             "-XX:+UnlockExperimentalVMOptions",

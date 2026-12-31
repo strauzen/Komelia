@@ -98,6 +98,11 @@ fun main() {
         System.setProperty("sun.awt.xembedserver", "true")
     }
 
+    logger.info {
+        "Runtime: ${System.getProperty("java.vendor")} ${System.getProperty("java.runtime.version")} " +
+                "toolkit=${java.awt.Toolkit.getDefaultToolkit().javaClass.name}"
+    }
+
     val lastError = MutableStateFlow<Throwable?>(null)
     val dependencies = MutableStateFlow<DependencyContainer?>(null)
     val initError = MutableStateFlow<Throwable?>(null)

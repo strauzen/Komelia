@@ -54,6 +54,8 @@ compose.desktop {
             "-XX:ConcGCThreads=1",
             "-XX:TrimNativeHeapInterval=60000",
         )
+        // system onnxruntime-cpu package
+        jvmArgs += listOf("-Dort.search.path=/usr/lib", "-Dort.execution.provider=CPU")
 
         nativeDistributions {
             targetFormats(TargetFormat.Msi, TargetFormat.Deb)

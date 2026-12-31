@@ -34,5 +34,9 @@ kotlin {
         jvmMain.dependencies {
             implementation(libs.directories)
         }
+
+        jvmTest.dependencies {
+            implementation(libs.kotlin.test)
+        }
     }
 }

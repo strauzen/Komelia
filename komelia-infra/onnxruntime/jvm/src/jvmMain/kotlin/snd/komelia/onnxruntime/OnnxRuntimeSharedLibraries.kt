@@ -75,13 +75,7 @@ object OnnxRuntimeSharedLibraries {
         loadOrtLibrary(ortLibraries.onnxruntime)
         ortLibraries.directMl?.let { loadOrtLibrary(it) }
 
-        val provider = when {
-            ortLibraries.trtEp != null && ortLibraries.cudaEp != null -> TENSOR_RT
-            ortLibraries.cudaEp != null -> CUDA
-            ortLibraries.rocmEp != null -> ROCm
-            ortLibraries.directMl != null -> DirectML
-            else -> WEBGPU
-        }
+        val provider = selectExecutionProvider(ortLibraries, System.getProperty("ort.execution.provider"))
 
         if (DesktopPlatform.Current == DesktopPlatform.Linux && provider == ROCm) {
             val rocmHipBlas = ortLibraries.rocmHipBlas
@@ -201,5 +195,23 @@ object OnnxRuntimeSharedLibraries {
         }
 
         return destinationPath
+    }
+}
+
+internal fun selectExecutionProvider(
+    libs: OnnxRuntimeSharedLibraries.OrtLibraries,
+    override: String?,
+): OnnxRuntimeExecutionProvider {
+    if (override != null) {
+        return requireNotNull(OnnxRuntimeExecutionProvider.entries.find { it.name.equals(override, ignoreCase = true) }) {
+            "unknown ort.execution.provider '$override', valid values: ${OnnxRuntimeExecutionProvider.entries.joinToString()}"
+        }
+    }
+    return when {
+        libs.trtEp != null && libs.cudaEp != null -> TENSOR_RT
+        libs.cudaEp != null -> CUDA
+        libs.rocmEp != null -> ROCm
+        libs.directMl != null -> DirectML
+        else -> WEBGPU
     }
 }

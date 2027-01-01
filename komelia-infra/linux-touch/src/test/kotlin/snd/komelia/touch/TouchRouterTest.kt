@@ -109,6 +109,30 @@ class TouchRouterTest {
     }
 
     @Test
+    fun aGhostTapIsCancelledNotReleased() {
+        // The Surface's screen reports 10 ms unmoved touches right after real swipes (checkpoint 2 log).
+        down(0, surface = 1)
+        router.dispatch(TouchEvent.Up(0, 110))
+        assertEquals(listOf("left press 1.0,2.0", "left cancel"), log)
+    }
+
+    @Test
+    fun aQuickRealTapIsReleased() {
+        down(0, surface = 1)
+        router.dispatch(TouchEvent.Up(0, 140))
+        assertEquals(listOf("left press 1.0,2.0", "left release 1.0,2.0"), log)
+    }
+
+    @Test
+    fun aShortTouchBesideAnotherFingerIsReleasedSoThePinchSurvives() {
+        down(0, surface = 1)
+        down(1, surface = 1)
+        log.clear()
+        router.dispatch(TouchEvent.Up(1, 110))
+        assertEquals(listOf("left release 1.0,2.0"), log)
+    }
+
+    @Test
     fun aTouchOnNothingIsIgnored() {
         down(0, surface = 9)
         router.dispatch(TouchEvent.Motion(0, 5.0, 5.0, 130))

@@ -124,7 +124,11 @@ class ComposeScenesTest {
         send(TouchEvent.Motion(finger, 200.0, y, time))
     }
 
-    private fun up(finger: Int) = send(TouchEvent.Up(finger, time))
+    // A real finger stays down 40 ms or more; quicker unmoved lifts are dropped as ghosts.
+    private fun up(finger: Int, after: Long = 50) {
+        time += after
+        send(TouchEvent.Up(finger, time))
+    }
 
     @Test
     fun aListFollowsTheFingerAndGlidesOnAfterIt() {
@@ -140,7 +144,7 @@ class ComposeScenesTest {
             move(0, 140.0)
             move(0, 120.0)
             move(0, 100.0)
-            up(0)
+            up(0, after = 0)
             settle()
             assertTrue(scrolled() > held + 100, "the list stopped at ${scrolled()}, $held before the lift")
         }

@@ -122,7 +122,10 @@ internal class TouchRouter(
                     "Touch up finger=${event.finger} travel=${hypot(lifted.finger.x - lifted.startX, lifted.finger.y - lifted.startY).toInt()} " +
                         "moves=${lifted.moves} after=${lifted.finger.time - lifted.startTime}ms still held=${held.size}"
                 }
-                lifted.target.release(lifted.finger)
+                // The Surface's screen reports ghost touches: a lone, unmoved lift this fast is no finger
+                // (real taps take 40 ms or more), so end it as a cancel and nothing reads it as a tap.
+                val ghost = held.isEmpty() && lifted.moves == 0 && lifted.finger.time - lifted.startTime < GHOST_MS
+                if (ghost) lifted.target.cancel() else lifted.target.release(lifted.finger)
             }
 
             TouchEvent.Cancel -> {
@@ -135,6 +138,7 @@ internal class TouchRouter(
     }
 
     private companion object {
+        const val GHOST_MS = 25
         // Compose numbers the mouse 0.
         var lastId = 0L
     }

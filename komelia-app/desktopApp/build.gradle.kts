@@ -28,6 +28,7 @@ dependencies {
     implementation(projects.komeliaInfra.database.shared)
     implementation(projects.komeliaInfra.database.transaction)
     implementation(projects.komeliaInfra.webview)
+    implementation(projects.komeliaInfra.linuxTouch)
     implementation(projects.komeliaInfra.database.sqlite)
     implementation(projects.komeliaInfra.imageDecoder.vips)
     implementation(projects.komeliaInfra.onnxruntime.jvm)
@@ -56,6 +57,13 @@ compose.desktop {
         )
         // system onnxruntime-cpu package
         jvmArgs += listOf("-Dort.search.path=/usr/lib", "-Dort.execution.provider=CPU")
+        // :komelia-infra:linux-touch reflects into JBR's WLToolkit
+        jvmArgs += listOf(
+            "--add-opens=java.desktop/sun.awt.wl=ALL-UNNAMED",
+            "--add-opens=java.desktop/sun.awt.X11=ALL-UNNAMED",
+            "--add-exports=java.desktop/sun.awt=ALL-UNNAMED",
+            "--enable-native-access=ALL-UNNAMED",
+        )
 
         nativeDistributions {
             targetFormats(TargetFormat.Msi, TargetFormat.Deb)

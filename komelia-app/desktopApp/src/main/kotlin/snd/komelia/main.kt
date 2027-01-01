@@ -14,7 +14,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.awt.ComposeWindow
 import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
@@ -57,6 +56,8 @@ import org.slf4j.Logger.ROOT_LOGGER_NAME
 import org.slf4j.LoggerFactory
 import snd.komelia.AppDirectories.projectDirectories
 import snd.komelia.DesktopPlatform.Linux
+import snd.komelia.touch.WaylandDisplay
+import snd.komelia.touch.WaylandTouch
 import snd.komelia.ui.DependencyContainer
 import snd.komelia.ui.LocalAwtWindowState
 import snd.komelia.ui.LocalWindow
@@ -71,12 +72,13 @@ import snd.komelia.ui.windowBorder
 import java.awt.Dimension
 import java.awt.event.WindowEvent
 import java.nio.file.Path
+import javax.swing.JFrame
 import kotlin.system.exitProcess
 
 
 private val logger = KotlinLogging.logger {}
 private var shouldRestart = true
-private val appWindow = MutableStateFlow<ComposeWindow?>(null)
+private val appWindow = MutableStateFlow<JFrame?>(null)
 private val windowState = AwtWindowState(appWindow.filterNotNull())
 
 private val initScope = CoroutineScope(Dispatchers.Default + SupervisorJob())
@@ -86,6 +88,8 @@ private val keyEvents = MutableSharedFlow<KeyEvent>(extraBufferCapacity = Int.MA
 @OptIn(ExperimentalComposeUiApi::class)
 fun main() {
     configureLogging()
+    // must run before anything initialises AWT
+    WaylandDisplay.configure()
     FileKit.init(appId = "komelia")
 
     if (DesktopPlatform.Current == Linux) {
@@ -118,6 +122,14 @@ fun main() {
     }
 
     while (shouldRestart) {
+        if (WaylandDisplay.isActive) {
+            waylandMainWindow(windowState, keyEvents, dependencies, initError, lastError, onCloseRequest = { shouldRestart = false })
+            lastError.value?.let {
+                lastError.value = null
+                shouldRestart = waylandErrorWindow(it)
+            }
+            continue
+        }
         application(exitProcessOnExit = false) {
             LaunchedEffect(Unit) {
                 initError.filterNotNull().collect {
@@ -191,66 +203,13 @@ private fun ApplicationScope.MainAppContent(
             false
         }
     ) {
-        LaunchedEffect(Unit) {
-            window.minimumSize = Dimension(800, 540)
-            appWindow.value = window
-            keyEvents.collect {
-                if (it.key == Key.F11 && it.type == KeyUp) {
-                    if (windowState.placement == Fullscreen) {
-                        windowState.setFullscreen(false)
-                    } else {
-                        windowState.setFullscreen(true)
-                    }
-                } else if (it.key == Key.F12 && it.type == KeyUp) {
-                    showLogWindow = !showLogWindow
-                }
-            }
-        }
-
-        val verticalInsets = remember { window.insets.left + window.insets.right }
-        val horizontalInsets = remember { window.insets.top + window.insets.bottom }
-        val widthClass = WindowSizeClass.fromDp(windowState.size.width - verticalInsets.dp)
-        val heightClass = WindowSizeClass.fromDp(windowState.size.height - horizontalInsets.dp)
-
-        CompositionLocalProvider(
-            LocalWindow provides window,
-            LocalAwtWindowState provides windowState
-        ) {
-            val borderModifier = derivedStateOf {
-                if (undecorated && windowState.placement == Floating)
-                    Modifier
-                        //Loses transparency on secondary monitor. See https://bugs.openjdk.org/browse/JDK-8304900
-                        // fixed in jdk22
-//                        .clip(RoundedCornerShape(5.dp))
-                        .border(1.dp, windowBorder.value)
-                else Modifier
-            }
-
-            Box(borderModifier.value) {
-                MainView(
-                    dependencies = dependencies,
-                    windowWidth = widthClass,
-                    windowHeight = heightClass,
-                    platformType = PlatformType.DESKTOP,
-                    keyEvents = keyEvents
-                )
-            }
-        }
+        MainWindowBody(window, windowState, undecorated, dependencies, onToggleLog = { showLogWindow = !showLogWindow })
     }
 
     if (showLogWindow) {
         val logWindowState = rememberWindowState(placement = Floating, size = DpSize(1280.dp, 720.dp))
 
-        val logFlowAppender = remember { LogbackFlowAppender() }
-        DisposableEffect(Unit) {
-            val loggerContext = LoggerFactory.getILoggerFactory() as LoggerContext
-            logFlowAppender.context = loggerContext
-            logFlowAppender.start()
-            val logbackLogger = loggerContext.getLogger(ROOT_LOGGER_NAME)
-            logbackLogger.addAppender(logFlowAppender)
-
-            onDispose { logbackLogger.detachAppender(logFlowAppender) }
-        }
+        val logFlowAppender = rememberLogFlowAppender()
 
         Window(
             title = "Komelia Logs",
@@ -264,6 +223,78 @@ private fun ApplicationScope.MainAppContent(
             )
         }
     }
+}
+
+@Composable
+internal fun MainWindowBody(
+    window: JFrame,
+    windowState: AwtWindowState,
+    undecorated: Boolean,
+    dependencies: DependencyContainer?,
+    onToggleLog: () -> Unit,
+) {
+    LaunchedEffect(Unit) {
+        window.minimumSize = Dimension(800, 540)
+        appWindow.value = window
+        WaylandTouch.installIfNeeded(window)
+        keyEvents.collect {
+            if (it.key == Key.F11 && it.type == KeyUp) {
+                if (windowState.placement == Fullscreen) {
+                    windowState.setFullscreen(false)
+                } else {
+                    windowState.setFullscreen(true)
+                }
+            } else if (it.key == Key.F12 && it.type == KeyUp) {
+                onToggleLog()
+            }
+        }
+    }
+
+    val verticalInsets = remember { window.insets.left + window.insets.right }
+    val horizontalInsets = remember { window.insets.top + window.insets.bottom }
+    val widthClass = WindowSizeClass.fromDp(windowState.size.width - verticalInsets.dp)
+    val heightClass = WindowSizeClass.fromDp(windowState.size.height - horizontalInsets.dp)
+
+    CompositionLocalProvider(
+        LocalWindow provides window,
+        LocalAwtWindowState provides windowState
+    ) {
+        val borderModifier = derivedStateOf {
+            if (undecorated && windowState.placement == Floating)
+                Modifier
+                    //Loses transparency on secondary monitor. See https://bugs.openjdk.org/browse/JDK-8304900
+                    // fixed in jdk22
+//                        .clip(RoundedCornerShape(5.dp))
+                    .border(1.dp, windowBorder.value)
+            else Modifier
+        }
+
+        Box(borderModifier.value) {
+            MainView(
+                dependencies = dependencies,
+                windowWidth = widthClass,
+                windowHeight = heightClass,
+                platformType = PlatformType.DESKTOP,
+                keyEvents = keyEvents
+            )
+        }
+    }
+}
+
+/** A log appender feeding [LogView], attached for as long as the caller stays composed. */
+@Composable
+internal fun rememberLogFlowAppender(): LogbackFlowAppender {
+    val logFlowAppender = remember { LogbackFlowAppender() }
+    DisposableEffect(Unit) {
+        val loggerContext = LoggerFactory.getILoggerFactory() as LoggerContext
+        logFlowAppender.context = loggerContext
+        logFlowAppender.start()
+        val logbackLogger = loggerContext.getLogger(ROOT_LOGGER_NAME)
+        logbackLogger.addAppender(logFlowAppender)
+
+        onDispose { logbackLogger.detachAppender(logFlowAppender) }
+    }
+    return logFlowAppender
 }
 
 private fun errorApp(

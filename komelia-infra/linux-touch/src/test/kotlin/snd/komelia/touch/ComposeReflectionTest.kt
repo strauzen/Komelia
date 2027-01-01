@@ -42,6 +42,9 @@ class ComposeReflectionTest {
     fun composePanelHasItsContainer() = declares("androidx.compose.ui.awt.ComposePanel", "_composeContainer")
 
     @Test
+    fun composeWindowPanelHasItsContainer() = declares("androidx.compose.ui.awt.ComposeWindowPanel", "_composeContainer")
+
+    @Test
     fun containerHasItsMediator() = declares("androidx.compose.ui.scene.ComposeContainer", "mediator")
 
     @Test

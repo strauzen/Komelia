@@ -58,7 +58,13 @@ object WaylandDisplay {
 
     fun configure() {
         val skip =
-            waylandSkipReason(System.getProperty("os.name"), System.getenv(), hasWaylandSocket(), runtimeHasWaylandToolkit())
+            waylandSkipReason(
+                os = System.getProperty("os.name"),
+                env = System.getenv(),
+                hasSocket = hasWaylandSocket(),
+                hasToolkit = runtimeHasWaylandToolkit(),
+                hasTouchscreen = InputDevices.hasTouchscreen(),
+            )
         if (skip != null) {
             logger.info { "Wayland: not used ($skip); AWT keeps its default toolkit, no touch thread" }
             return
@@ -118,12 +124,14 @@ internal fun waylandSkipReason(
     env: Map<String, String>,
     hasSocket: Boolean,
     hasToolkit: Boolean,
+    hasTouchscreen: Boolean,
 ): String? =
     when {
         os != "Linux" -> "not Linux"
         env["KOMELIA_X11"] == "1" -> "KOMELIA_X11=1"
         !hasSocket -> "no live Wayland socket (WAYLAND_DISPLAY=${env["WAYLAND_DISPLAY"]})"
         !hasToolkit -> "runtime has no $WAYLAND_TOOLKIT"
+        !hasTouchscreen -> "no touchscreen"
         else -> null
     }
 

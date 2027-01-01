@@ -32,7 +32,8 @@ class WaylandDisplayTest {
         env: Map<String, String> = emptyMap(),
         hasSocket: Boolean = true,
         hasToolkit: Boolean = true,
-    ) = waylandSkipReason(os, env, hasSocket, hasToolkit)
+        hasTouchscreen: Boolean = true,
+    ) = waylandSkipReason(os, env, hasSocket, hasToolkit, hasTouchscreen)
 
     @Test
     fun notLinux() {
@@ -52,6 +53,11 @@ class WaylandDisplayTest {
     @Test
     fun noToolkit() {
         assertNotNull(skip(hasToolkit = false))
+    }
+
+    @Test
+    fun noTouchscreen() {
+        assertNotNull(skip(hasTouchscreen = false))
     }
 
     @Test

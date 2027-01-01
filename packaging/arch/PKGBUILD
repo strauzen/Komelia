@@ -1,0 +1,39 @@
+pkgname=komelia-touch-git
+pkgver=r0.0000000
+pkgrel=1
+pkgdesc='Komga media client with Wayland touch support'
+arch=('x86_64')
+url='https://github.com/strauzen/Komelia'
+license=('Apache-2.0')
+depends=(libvips onnxruntime-cpu webkit2gtk-4.1 wayland)
+makedepends=(git cmake ninja npm jdk-openjdk)
+provides=(komelia)
+conflicts=(komelia)
+source=("git+https://github.com/strauzen/Komelia.git#branch=touch")
+sha256sums=('SKIP')
+
+pkgver() {
+  cd Komelia
+  printf 'r%s.%s' "$(git rev-list --count HEAD)" "$(git rev-parse --short HEAD)"
+}
+
+prepare() {
+  cd Komelia
+  git submodule update --init -- third_party/secret-service third_party/compose-sonner third_party/ChipTextField
+}
+
+build() {
+  cd Komelia
+  export GRADLE_USER_HOME="${GRADLE_USER_HOME:-$srcdir/.gradle}"
+  KOMELIA_SUPERBUILD=OFF ./gradlew komeliaBuildNonJvmDependencies
+  ./gradlew :komelia-app:desktopApp:createDistributable
+}
+
+package() {
+  install -d "$pkgdir/opt"
+  cp -r Komelia/komelia-app/desktopApp/build/compose/binaries/main/app/Komelia "$pkgdir/opt/komelia"
+  install -Dm755 "$startdir/komelia.sh" "$pkgdir/usr/bin/komelia"
+  install -Dm644 "$startdir/komelia.desktop" "$pkgdir/usr/share/applications/komelia.desktop"
+  install -Dm644 Komelia/komelia-app/desktopApp/src/main/resources/ic_launcher.png "$pkgdir/usr/share/pixmaps/komelia.png"
+  install -Dm644 Komelia/LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

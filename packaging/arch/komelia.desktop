@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Komelia
+Comment=Komga media client
+Exec=komelia
+Icon=komelia
+Categories=Graphics;Viewer;
+Terminal=false

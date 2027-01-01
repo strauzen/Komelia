@@ -9,6 +9,8 @@ depends=(libvips onnxruntime-cpu webkit2gtk-4.1 wayland)
 makedepends=(git cmake ninja npm jdk-openjdk)
 provides=(komelia)
 conflicts=(komelia)
+# the bundled JetBrains Runtime and JNI libs must not be stripped or rebuilt with LTO
+options=(!strip !debug !lto)
 # KOMELIA_BRANCH=touch-step1 makepkg -si builds another branch
 source=("git+https://github.com/strauzen/Komelia.git#branch=${KOMELIA_BRANCH:-touch}")
 sha256sums=('SKIP')

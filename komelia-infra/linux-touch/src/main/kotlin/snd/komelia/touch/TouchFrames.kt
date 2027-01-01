@@ -32,12 +32,14 @@ internal class TouchFrames(
 
     fun add(event: TouchEvent) {
         batch += event
-        if (event is TouchEvent.Up || event == TouchEvent.Cancel) frame()
+        if (event is TouchEvent.Up || event is TouchEvent.Cancel) frame()
     }
 
     fun frame() {
         if (batch.isEmpty()) return
-        onFrame(batch.toList())
+        // cleared first: a listener that throws must not get these again
+        val out = batch.toList()
         batch.clear()
+        onFrame(out)
     }
 }

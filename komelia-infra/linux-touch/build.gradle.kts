@@ -21,6 +21,7 @@ dependencies {
     implementation(compose.desktop.common)
     implementation(libs.jna)
     implementation(libs.kotlin.logging)
+    implementation(libs.slf4j.api)
 
     testImplementation(libs.kotlin.test)
     testImplementation(compose.desktop.currentOs)

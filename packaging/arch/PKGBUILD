@@ -9,7 +9,8 @@ depends=(libvips onnxruntime-cpu webkit2gtk-4.1 wayland)
 makedepends=(git cmake ninja npm jdk-openjdk)
 provides=(komelia)
 conflicts=(komelia)
-source=("git+https://github.com/strauzen/Komelia.git#branch=touch")
+# KOMELIA_BRANCH=touch-step1 makepkg -si builds another branch
+source=("git+https://github.com/strauzen/Komelia.git#branch=${KOMELIA_BRANCH:-touch}")
 sha256sums=('SKIP')
 
 pkgver() {
@@ -32,8 +33,8 @@ build() {
 package() {
   install -d "$pkgdir/opt"
   cp -r Komelia/komelia-app/desktopApp/build/compose/binaries/main/app/Komelia "$pkgdir/opt/komelia"
-  install -Dm755 "$startdir/komelia.sh" "$pkgdir/usr/bin/komelia"
-  install -Dm644 "$startdir/komelia.desktop" "$pkgdir/usr/share/applications/komelia.desktop"
+  install -Dm755 Komelia/packaging/arch/komelia.sh "$pkgdir/usr/bin/komelia"
+  install -Dm644 Komelia/packaging/arch/komelia.desktop "$pkgdir/usr/share/applications/komelia.desktop"
   install -Dm644 Komelia/komelia-app/desktopApp/src/main/resources/ic_launcher.png "$pkgdir/usr/share/pixmaps/komelia.png"
   install -Dm644 Komelia/LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
 }

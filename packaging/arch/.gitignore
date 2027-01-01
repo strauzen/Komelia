@@ -2,3 +2,5 @@
 /src/
 /pkg/
 *.pkg.tar.*
+hs_err_pid*.log
+/libkomelia-glxfix.so

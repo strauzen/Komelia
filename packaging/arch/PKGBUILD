@@ -5,7 +5,7 @@ pkgdesc='Komga media client with Wayland touch support'
 arch=('x86_64')
 url='https://github.com/strauzen/Komelia'
 license=('Apache-2.0')
-depends=(libvips onnxruntime-cpu webkit2gtk-4.1 wayland)
+depends=(libvips onnxruntime-cpu webkit2gtk-4.1 wayland libglvnd libx11)
 makedepends=(git cmake ninja npm jdk-openjdk)
 provides=(komelia)
 conflicts=(komelia)
@@ -30,11 +30,13 @@ build() {
   export GRADLE_USER_HOME="${GRADLE_USER_HOME:-$srcdir/.gradle}"
   KOMELIA_SUPERBUILD=OFF ./gradlew komeliaBuildNonJvmDependencies
   ./gradlew :komelia-app:desktopApp:createDistributable
+  gcc $CFLAGS $LDFLAGS -shared -fPIC -o libkomelia-glxfix.so packaging/arch/glxfix.c -ldl -lGL
 }
 
 package() {
   install -d "$pkgdir/opt"
   cp -r Komelia/komelia-app/desktopApp/build/compose/binaries/main/app/Komelia "$pkgdir/opt/komelia"
+  install -Dm755 Komelia/libkomelia-glxfix.so "$pkgdir/opt/komelia/lib/libkomelia-glxfix.so"
   install -Dm755 Komelia/packaging/arch/komelia.sh "$pkgdir/usr/bin/komelia"
   install -Dm644 Komelia/packaging/arch/komelia.desktop "$pkgdir/usr/share/applications/komelia.desktop"
   install -Dm644 Komelia/komelia-app/desktopApp/src/main/resources/ic_launcher.png "$pkgdir/usr/share/pixmaps/komelia.png"

@@ -21,6 +21,11 @@
 // Adapted from vitorpamplona/amethyst PR #5161, commit cf7f1aa59d3d75e735e49aac0876fe77cd76334e.
 package snd.komelia.touch
 
+import io.github.oshai.kotlinlogging.KotlinLogging
+import kotlin.math.hypot
+
+private val logger = KotlinLogging.logger("TouchRouter")
+
 /** What a touchscreen reports, in the order it happened. Positions are in the surface's own units. */
 internal sealed interface TouchEvent {
     /** [surface] is the `wl_surface*` touched; [serial] proves to the compositor that the user acted. */
@@ -78,7 +83,13 @@ internal class TouchRouter(
     private class Held(
         val finger: Finger,
         val target: TouchTarget,
-    )
+    ) {
+        // For the lift log line, to see why a gesture became a tap or got stuck (checkpoint 2).
+        val startX = finger.x
+        val startY = finger.y
+        val startTime = finger.time
+        var moves = 0
+    }
 
     private val held = HashMap<Int, Held>()
     private var clockOffset = 0L
@@ -100,16 +111,22 @@ internal class TouchRouter(
                 moved.finger.x = event.x
                 moved.finger.y = event.y
                 moved.finger.time = event.time + clockOffset
+                moved.moves++
                 moved.target.move(moved.finger)
             }
 
             is TouchEvent.Up -> {
                 val lifted = held.remove(event.finger) ?: return
                 lifted.finger.time = event.time + clockOffset
+                logger.info {
+                    "Touch up finger=${event.finger} travel=${hypot(lifted.finger.x - lifted.startX, lifted.finger.y - lifted.startY).toInt()} " +
+                        "moves=${lifted.moves} after=${lifted.finger.time - lifted.startTime}ms still held=${held.size}"
+                }
                 lifted.target.release(lifted.finger)
             }
 
             TouchEvent.Cancel -> {
+                logger.info { "Touch cancel: compositor took ${held.size} finger(s)" }
                 val targets = held.values.mapTo(HashSet()) { it.target }
                 held.clear()
                 targets.forEach(TouchTarget::cancel)

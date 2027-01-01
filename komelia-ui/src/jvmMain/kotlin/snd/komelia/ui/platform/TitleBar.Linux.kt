@@ -21,6 +21,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerButton
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.unit.dp
@@ -45,7 +46,10 @@ internal fun TitleBarOnLinux(
     TitleBarLayout(
         modifier = modifier
             .onPointerEvent(PointerEventType.Press, PointerEventPass.Main) {
-                if (this.currentEvent.button == PointerButton.Primary &&
+                // A finger has no button; the touch module hands its serial to the move instead.
+                val primary = currentEvent.button == PointerButton.Primary ||
+                        currentEvent.changes.any { it.type == PointerType.Touch }
+                if (primary &&
                     this.currentEvent.changes.any { changed -> !changed.isConsumed }
                 ) {
                     JBR.getWindowMove()?.startMovingTogetherWithMouse(window, MouseEvent.BUTTON1)

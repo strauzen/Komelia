@@ -73,11 +73,14 @@ object WaylandDisplay {
         System.setProperty("awt.toolkit.name", "WLToolkit")
         System.setProperty("awt.app.id", "Komelia")
         if (System.getProperty("sun.awt.wl.Shadow") == null) System.setProperty("sun.awt.wl.Shadow", "false")
+        // JBR's Vulkan Java2D pipeline puts the per-frame window copy on the GPU; smoother on the Surface (checkpoint 2).
+        if (System.getProperty("sun.java2d.vulkan") == null) System.setProperty("sun.java2d.vulkan", "true")
         // Skiko's Swing OpenGL path renders offscreen through GLX, so it needs XWayland's X11 display;
         // software drawing at full resolution was too slow on the Surface (spike finding).
         renderApiFor(System.getProperty("skiko.renderApi"), System.getenv())?.let { System.setProperty("skiko.renderApi", it) }
         logger.info {
             "Wayland: set awt.toolkit.name=WLToolkit awt.app.id=Komelia sun.awt.wl.Shadow=${System.getProperty("sun.awt.wl.Shadow")} " +
+                "sun.java2d.vulkan=${System.getProperty("sun.java2d.vulkan")} " +
                 "skiko.renderApi=${System.getProperty("skiko.renderApi")} SKIKO_RENDER_API=${System.getenv("SKIKO_RENDER_API")}"
         }
     }

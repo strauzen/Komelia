@@ -28,7 +28,6 @@ import java.io.IOException
  * What the kernel says is plugged in, from `/sys/class/input`: each `event*` device's properties and
  * capabilities are world-readable bitmaps, inside a Flatpak too, and need no display connection.
  */
-// Adapted from vitorpamplona/amethyst PR #5161, commit cf7f1aa59d3d75e735e49aac0876fe77cd76334e.
 internal object InputDevices {
     fun hasTouchscreen(root: File = SYS_INPUT): Boolean = devices(root).any(::isTouchscreen)
 

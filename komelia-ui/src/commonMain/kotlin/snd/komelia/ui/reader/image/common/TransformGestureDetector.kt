@@ -48,6 +48,7 @@ import kotlin.math.atan2
  */
 suspend fun PointerInputScope.detectTransformGestures(
     panZoomLock: Boolean = false,
+    contentScale: () -> Float = { 1f },
     onGesture: (changes: List<PointerInputChange>, centroid: Offset, pan: Offset, zoom: Float, rotation: Float) -> Unit
 ) {
     awaitEachGesture {
@@ -55,7 +56,9 @@ suspend fun PointerInputScope.detectTransformGestures(
         var zoom = 1f
         var pan = Offset.Zero
         var pastTouchSlop = false
-        val touchSlop = viewConfiguration.touchSlop
+        // Positions arrive in the zoomed layer's units, so the on-screen slop shrinks with the zoom;
+        // unscaled, a fresh pinch-out at 5x never got past it.
+        val touchSlop = viewConfiguration.touchSlop / contentScale().coerceAtLeast(1f)
         var lockedToPanZoom = false
 
         awaitFirstDown(requireUnconsumed = false)
